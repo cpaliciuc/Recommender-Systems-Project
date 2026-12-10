@@ -1,0 +1,1 @@
+"""Music recommender FastAPI application."""
