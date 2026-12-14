@@ -140,5 +140,16 @@ export const api = {
 
   profile: () => request('/api/profile'),
 
-  evaluate: () => request('/api/evaluate'),
+  /** Twenty shuffled tracks for the blind study: ten personalised, ten random. */
+  evaluationRound: () => request('/api/evaluate'),
+
+  submitEvaluation: (personalizedIds, randomIds, likedIds) =>
+    request('/api/evaluate', {
+      method: 'POST',
+      body: JSON.stringify({
+        personalized_ids: personalizedIds,
+        random_ids: randomIds,
+        liked_ids: likedIds,
+      }),
+    }),
 };

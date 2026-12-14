@@ -120,14 +120,16 @@ def main() -> int:
 
     if not args.skip_cache:
         _report("Building the vectorised cache …")
+        # Run as a file, this script's own folder is on sys.path but the
+        # repository root is not, so `backend` must be made importable first.
+        sys.path.insert(0, str(PROJECT_ROOT))
         from backend.app.services.data import DATASET_PATH  # noqa: PLC0415
 
         if not DATASET_PATH.exists():
             raise SystemExit("The CSV is missing, so the cache cannot be built.")
-        sys.path.insert(0, str(PROJECT_ROOT))
         from backend.scripts.build_cache import build  # noqa: PLC0415
 
-        build()
+        return build()
 
     return 0
 

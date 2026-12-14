@@ -40,6 +40,8 @@ class ListenerState:
         self.liked_ids: set[str] = set()
         self.disliked_ids: set[str] = set()
         self.liked_artists: list[str] = []
+        # Liked tracks, newest first: {"id", "name", "artist"}.
+        self.liked_tracks: list[dict] = []
 
 
 def load_state(user_id: str) -> ListenerState:
@@ -66,6 +68,13 @@ def load_state(user_id: str) -> ListenerState:
         track_id = str(entry.get("track_id"))
         if entry.get("action") == "like":
             state.liked_ids.add(track_id)
+            state.liked_tracks.append(
+                {
+                    "id": track_id,
+                    "name": entry.get("track_name") or "a track",
+                    "artist": (entry.get("artist") or "").strip(),
+                }
+            )
         elif entry.get("action") == "dislike":
             state.disliked_ids.add(track_id)
 

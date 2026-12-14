@@ -55,6 +55,34 @@ MIN_PRESET_TRACKS = 80
 # The pool a preset draws from: the most-recorded names in the catalogue.
 PRESET_POOL_SIZE = 800
 
+# Names a newcomer is likely to recognise, across genres. Ranking the
+# catalogue by track count alone hands every calm or focused listener five
+# classical composers, because their catalogues are by far the largest. So
+# presets draw from this list first; which of these names a mood suggests is
+# still decided by their real audio profiles (filter, then distance to the
+# mood vector). Only names present in the dataset with 8+ tracks are listed.
+FAMILIAR_ARTISTS = (
+    "Bon Iver", "Jack Johnson", "Sade", "Adele", "Coldplay", "Radiohead", "Moby",
+    "Air", "Zero 7", "Max Richter", "Yann Tiersen", "Hans Zimmer", "Brian Eno",
+    "Sigur Rós", "Mogwai", "Daft Punk", "The Prodigy", "Calvin Harris",
+    "David Guetta", "Kygo", "Justice", "Depeche Mode", "New Order", "The Cure",
+    "The Smiths", "U2", "Led Zeppelin", "Pink Floyd", "AC/DC", "Metallica",
+    "Black Sabbath", "Nirvana", "Pearl Jam", "Foo Fighters",
+    "Red Hot Chili Peppers", "Rage Against The Machine", "Linkin Park",
+    "Green Day", "The Strokes", "Arctic Monkeys", "The White Stripes", "Muse",
+    "Arcade Fire", "The Black Keys", "Kings of Leon", "Fleetwood Mac", "Eagles",
+    "Bob Dylan", "Leonard Cohen", "Johnny Cash", "Simon & Garfunkel",
+    "Neil Young", "Bruce Springsteen", "David Bowie", "Billy Joel",
+    "Stevie Wonder", "Marvin Gaye", "Aretha Franklin", "Otis Redding",
+    "Ray Charles", "Michael Jackson", "Prince", "Madonna", "Whitney Houston",
+    "Beyoncé", "Bruno Mars", "Ed Sheeran", "John Legend", "Alicia Keys",
+    "Outkast", "Nas", "A Tribe Called Quest", "Gorillaz", "Miles Davis",
+    "Bill Evans", "Chet Baker", "Ella Fitzgerald", "Louis Armstrong",
+    "Billie Holiday", "Frank Sinatra", "Nina Simone", "Bob Marley & The Wailers",
+    "Shakira", "Elvis Presley", "Dolly Parton", "Willie Nelson",
+    "Johann Sebastian Bach", "Frédéric Chopin", "Erik Satie", "Claude Debussy",
+)
+
 
 def _mood_filter(table):
     """Rule-based filters per mood.
@@ -92,15 +120,50 @@ def artist_table(df):
     return table
 
 
+def _familiar_preset(table, kind: str, limit: int) -> list[str]:
+    """Starter artists from the familiar list, chosen by their audio profile."""
+    familiar = table.loc[[name for name in FAMILIAR_ARTISTS if name in table.index]]
+    if len(familiar) < limit:
+        return []
+
+    if kind == "surprise":
+        # One artist per energy band, from the quietest to the loudest; in
+        # each band the one sitting nearest the band's middle.
+        by_energy = familiar.sort_values("energy")
+        edges = np.linspace(0, len(by_energy), limit + 1).astype(int)
+        picked = []
+        for i in range(limit):
+            chunk = by_energy.iloc[edges[i]:edges[i + 1]]
+            if not chunk.empty:
+                middle = chunk["energy"].median()
+                picked.append((chunk["energy"] - middle).abs().idxmin())
+        return picked
+
+    filters = _mood_filter(familiar)
+    if kind not in filters:
+        return []
+    matches = familiar[filters[kind]]
+    if len(matches) < limit:
+        return []
+    target = np.array([MOOD_PROFILES[kind][feature] for feature in FEATURES])
+    distance = np.linalg.norm(matches[FEATURES].to_numpy() - target, axis=1)
+    return list(matches.index[np.argsort(distance, kind="stable")][:limit])
+
+
 def preset_artists(df, kind: str, limit: int = 5) -> list[str]:
     """Pick starter artists for a preset or mood.
 
     Presets only surface artists with a real catalogue presence: a listener
-    should never be offered a name they have never heard of.
+    should never be offered a name they have never heard of. The familiar
+    list is tried first; the catalogue-wide pool is the fallback.
     """
     table = artist_table(df)
     if table.empty:
         return []
+
+    familiar = _familiar_preset(table, kind, limit)
+    if familiar:
+        return familiar
 
     # Only artists with enough tracks to be recognisable
     known = table[table["track_count"] >= MIN_PRESET_TRACKS]

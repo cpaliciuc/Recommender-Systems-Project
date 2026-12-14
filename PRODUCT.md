@@ -33,7 +33,7 @@ Recommendations are based on artist-profile centroids in a six-dimensional audio
 
 ## Capabilities and Constraints
 
-**Catalog:** Uses the Kaggle "Spotify 1.2M+ Songs" dataset by Rodolfo Figueroa (`dataset/tracks_features.csv`). The source must be cited. The pipeline removes missing values and duplicate track IDs.
+**Catalog:** Uses the Kaggle "Spotify 1.2M+ Songs" dataset by Rodolfo Figueroa (`dataset/tracks_features.csv`). The source must be cited. The pipeline removes missing values and duplicate track IDs, treats a tempo of 0 BPM as missing (median tempo), and hides repeated versions of a song by the same artist (Live, Remastered, Mono, Radio Edit …).
 
 **Audio features:** danceability, energy, acousticness, instrumentalness, valence, and `min(tempo, 250) / 250`, scaled to 0–1.
 
@@ -42,10 +42,16 @@ Recommendations are based on artist-profile centroids in a six-dimensional audio
 - Track distance = Euclidean distance to the nearest selected artist profile.
 - Score = `1 / (1 + distance)`.
 - Selected artists and repeated track versions are excluded; at most two tracks per artist appear in the top ten.
+- The ten slots are shared fairly between the reference points (each one's best track, then each one's second best …), so one artist with a dense neighbourhood cannot take the whole list.
+- Each recommendation names its nearest reference and the two features that explain the match.
 
-**Feedback:** Likes currently move the profile using `new = 0.7 · old + 0.3 · liked`; dislikes exclude tracks from future recommendations. The intended feedback-update formula remains an open product decision.
+**Feedback:** Likes currently move the profile using `new = 0.7 · old + 0.3 · liked`; dislikes exclude tracks from future recommendations. Each of the 10 most recent liked tracks also steers the mix by its own sound (not its artist's catalogue mean). After three passes with no like, three slots explore other moods (rotating corners of energy × valence × danceability). The intended feedback-update formula remains an open product decision.
 
-**Long-tail discovery:** The dataset's `popularity` column is zero for every row and is not used. Deep Cuts mode instead boosts tracks by artists with small catalogues (artist track count at or below the dataset median). The long-tail strategy and threshold remain open product decisions.
+**Long-tail discovery:** The dataset has no popularity column. Deep Cuts keeps only tracks by artists with small catalogues (artist track count at or below the median catalogue size seen by a track, 33). The long-tail strategy and threshold remain open product decisions.
+
+**Cold start:** A mood at signup seeds the starting vector. Presets (Calm, Surprise me, moods) draw from a list of widely known artists, chosen among by their audio profiles. With no artists and no mood, the list spans the energy range.
+
+**Evaluation:** "How am I doing?" runs a blind listener study: ten personalised and ten random tracks, shuffled; Precision@10 per list is stored per submission and shown aggregated across participants.
 
 **Persistence:** Profiles, selected artists, taste vectors, feedback, and liked collection are stored in Supabase PostgreSQL. Application data is not stored in browser localStorage. Supabase Auth manages the authentication session separately.
 

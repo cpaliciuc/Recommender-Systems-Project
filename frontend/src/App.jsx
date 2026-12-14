@@ -152,20 +152,36 @@ export default function App() {
     return update;
   }, []);
 
+  // `quiet` refreshes the feed in place, without skeletons: feedback updates
+  // the picks straight away, and flashing the whole grid on every like would
+  // hide the change it is meant to show.
   const runRecommend = useCallback(
-    async (artists, deep) => {
+    async (artists, deep, { quiet = false } = {}) => {
       if (!userId) return;
-      setLoading(true);
+      if (!quiet) setLoading(true);
       setError('');
       try {
         const data = await api.recommend(artists, deep);
         const recommendations = data.recommendations ?? [];
-        setTracks(recommendations);
+        // Tracks that stay in the feed keep the artwork and preview they
+        // already have, so they do not blink while media reloads.
+        setTracks((current) => {
+          const known = new Map(current.map((track) => [String(track.id), track]));
+          return recommendations.map((track) => {
+            const previous = known.get(String(track.id));
+            if (!previous) return track;
+            const media = {};
+            for (const key of ['album_cover_url', 'artist_image_url', 'preview_url']) {
+              if (previous[key]) media[key] = previous[key];
+            }
+            return { ...track, ...media };
+          });
+        });
         loadTrackMedia(recommendations).catch((err) => setError(err.message));
       } catch (err) {
         setError(err.message);
       } finally {
-        setLoading(false);
+        if (!quiet) setLoading(false);
       }
     },
     [loadTrackMedia, userId],
@@ -362,7 +378,7 @@ export default function App() {
       }));
       // The taste profile just moved, so pull a fresh set of picks shaped by
       // it. The liked track is excluded server-side and leaves the feed here.
-      await runRecommend(selected, deepCuts);
+      await runRecommend(selected, deepCuts, { quiet: true });
     } catch (err) {
       setError(`Could not save your feedback: ${err.message}`);
     }
@@ -383,7 +399,7 @@ export default function App() {
         disliked: current.disliked + 1,
       }));
       // The passed track is gone; fill the gap with picks that fit better.
-      await runRecommend(selected, deepCuts);
+      await runRecommend(selected, deepCuts, { quiet: true });
     } catch (err) {
       setError(`Could not save your feedback: ${err.message}`);
     }
@@ -442,7 +458,6 @@ export default function App() {
       onLike={handleLike}
       onDislike={handleDislike}
       onPlay={handlePlay}
-      onRefresh={() => runRecommend(selected, deepCuts)}
       onEditTaste={() => navigate('/tune')}
     />
   ) : (

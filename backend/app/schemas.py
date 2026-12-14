@@ -19,6 +19,14 @@ class FeedbackRequest(BaseModel):
     action: str
 
 
+class EvaluationSubmit(BaseModel):
+    """One participant's answers in the blind Top 10 study."""
+
+    personalized_ids: list[str] = Field(min_length=1, max_length=50)
+    random_ids: list[str] = Field(min_length=1, max_length=50)
+    liked_ids: list[str] = Field(default_factory=list, max_length=100)
+
+
 class TrackMediaInput(BaseModel):
     id: str
     name: str

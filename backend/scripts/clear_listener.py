@@ -22,6 +22,7 @@ from backend.app.services import db  # noqa: E402
 
 TABLES = [
     ("public.feedback", "user_id"),
+    ("public.evaluations", "user_id"),
     ("public.taste_profiles", "user_id"),
     ("public.sessions", "user_id"),
     ("public.profiles", "id"),

@@ -41,6 +41,7 @@ from backend.app.services.data import (  # noqa: E402
     DATASET_PATH,
     FEATURES,
     _clean,
+    version_duplicate_mask,
 )
 
 CACHE_DIR = PROJECT_ROOT / "dataset" / "cache"
@@ -86,13 +87,12 @@ def build() -> int:
 
     # --- repeated versions ----------------------------------------------
     started = time.monotonic()
-    name_codes, _ = pd.factorize(frame["name"], sort=False)
-    keys = name_codes.astype(np.int64) * (int(codes.max()) + 1) + codes
-    _, first_seen = np.unique(keys, return_index=True)
-    mask = np.ones(len(frame), dtype=bool)
-    mask[first_seen] = False
+    mask = version_duplicate_mask(frame["name"], codes)
     np.save(CACHE_DIR / "duplicate_mask.npy", mask)
-    print(f"  duplicate_mask.npy in {time.monotonic() - started:.1f}s")
+    print(
+        f"  duplicate_mask.npy in {time.monotonic() - started:.1f}s "
+        f"({int(mask.sum())} repeated versions hidden)"
+    )
 
     # --- per-track metadata ---------------------------------------------
     started = time.monotonic()

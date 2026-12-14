@@ -5,6 +5,13 @@ export default function PreviewPlayer({ track, playSignal, onRefreshMedia }) {
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState('');
   const refreshedFor = useRef(null);
+  // The play request this player has already answered. A track only starts
+  // when the listener asks for it (a new playSignal); mounting again — coming
+  // back to Home from Tune your taste, say — must load it paused, not play it.
+  const answeredSignal = useRef(playSignal);
+  // Whether the listener currently wants sound. An expired preview is only
+  // retried with sound if they did; otherwise it is reloaded silently.
+  const wantsPlay = useRef(false);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -13,10 +20,18 @@ export default function PreviewPlayer({ track, playSignal, onRefreshMedia }) {
       return undefined;
     }
 
+    const requested = playSignal !== answeredSignal.current;
+    answeredSignal.current = playSignal;
+    wantsPlay.current = requested;
+
     audio.pause();
     audio.src = track.preview_url;
     audio.load();
     setError('');
+    if (!requested) {
+      setPlaying(false);
+      return () => audio.pause();
+    }
     audio.play().then(
       () => setPlaying(true),
       () => {
@@ -31,6 +46,7 @@ export default function PreviewPlayer({ track, playSignal, onRefreshMedia }) {
     const audio = audioRef.current;
     if (!audio || !track?.preview_url) return;
     if (audio.paused) {
+      wantsPlay.current = true;
       audio.play().then(
         () => {
           setPlaying(true);
@@ -42,6 +58,7 @@ export default function PreviewPlayer({ track, playSignal, onRefreshMedia }) {
         },
       );
     } else {
+      wantsPlay.current = false;
       audio.pause();
       setPlaying(false);
     }
@@ -64,9 +81,11 @@ export default function PreviewPlayer({ track, playSignal, onRefreshMedia }) {
       if (nextUrl && nextUrl !== track.preview_url && audio) {
         audio.src = nextUrl;
         audio.load();
-        await audio.play();
-        setPlaying(true);
         setError('');
+        if (wantsPlay.current) {
+          await audio.play();
+          setPlaying(true);
+        }
         return;
       }
     } catch {
@@ -79,9 +98,13 @@ export default function PreviewPlayer({ track, playSignal, onRefreshMedia }) {
     <footer className="preview-player" aria-label="Preview player">
       <audio
         ref={audioRef}
-        onEnded={() => setPlaying(false)}
+        onEnded={() => {
+          wantsPlay.current = false;
+          setPlaying(false);
+        }}
         onTimeUpdate={(event) => {
           if (event.currentTarget.currentTime >= 30) {
+            wantsPlay.current = false;
             event.currentTarget.pause();
             setPlaying(false);
           }

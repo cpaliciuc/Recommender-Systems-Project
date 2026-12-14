@@ -21,7 +21,6 @@ export default function Home({
   onLike,
   onDislike,
   onPlay,
-  onRefresh,
   onEditTaste,
 }) {
   // Liked tracks move to the collection and passed tracks are gone - neither
@@ -49,7 +48,7 @@ export default function Home({
         <div className="discovery-section__head">
           <div>
             <h2 id="picked-heading">Picked for your sound</h2>
-            <p>Every track comes with a reason. Like or pass to shape the next mix.</p>
+            <p>Every track comes with a reason. Like or pass and the mix updates right away.</p>
           </div>
           <div className="discovery-section__tools">
             <button
@@ -66,9 +65,6 @@ export default function Home({
                 <span className="toggle__hint">find the long tail</span>
               </span>
             </button>
-            <button type="button" className="btn btn--quiet" onClick={onRefresh}>
-              Refresh picks
-            </button>
           </div>
         </div>
 
@@ -80,13 +76,13 @@ export default function Home({
           </div>
         ) : visible.length === 0 ? (
           <div className="state">
-            <h2 className="state__title">Your feed is ready for a reset</h2>
+            <h2 className="state__title">No picks left in this mix</h2>
             <p className="state__text">
-              You’ve passed on every pick in this mix. Refresh for a new set or tune your
-              starting artists.
+              Everything close to your sound has been liked or passed. Add or switch artists
+              to open up new ground.
             </p>
-            <button type="button" className="btn btn--primary" onClick={onRefresh}>
-              Refresh picks
+            <button type="button" className="btn btn--primary" onClick={onEditTaste}>
+              Tune your taste
             </button>
           </div>
         ) : (

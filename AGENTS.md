@@ -20,7 +20,8 @@ own-world: warm paper `#f5f0e8`, ink `#2a1f1a`, record red `#c41e3a`, tan
 
 ## Run and verify
 
-Commands are Windows PowerShell, from the repo root. There is no `opencode.json`,
+Commands below are Windows PowerShell, from the repo root; on macOS/Linux use
+`.venv/bin/python` (Python 3.10+) instead of `.venv\Scripts\python.exe`. There is no `opencode.json`,
 no CI config, no lint/typecheck config, and no JS test runner — the checks below
 are the whole verification story.
 
@@ -99,10 +100,14 @@ npm --prefix frontend run build
 
 ## Dataset gotchas (verified against the CSV, not the docs)
 
-- `popularity` exists but is **0 for every row** in this file and is no longer used
-  anywhere. Deep Cuts boosts the long tail by artist catalogue size instead (artist
-  track count at or below the median), and track search orders by artist track
-  count. Don't reintroduce popularity-based filtering or sorting.
+- There is **no `popularity` column** in this CSV. Deep Cuts keeps only the long tail
+  by artist catalogue size (artist track count at or below the median seen by a
+  track, 33), and track search orders by artist track count. Don't introduce
+  popularity-based filtering or sorting.
+- 2,777 rows have tempo 0 (no beat detected); `_clean` replaces it with the median
+  detected tempo. Repeated versions of a song ("- Live", "(Remastered)" …) are hidden
+  by `version_duplicate_mask` in `services/data.py`; rebuild the cache after changing
+  either rule.
 - `primary_artist` is parsed from a Python-list-literal string in `artists`;
   compilation credits like "Various Artists" dominate track counts and are excluded
   from presets via `NON_ARTIST_CREDITS` in `services/presets.py`. Preset pools are
@@ -137,8 +142,9 @@ npm --prefix frontend run build
   - `backend/.env` — the Postgres connection (`host`/`port`/`database`/`user`/
     `password` or a `DATABASE_URL`) and `SUPABASE_URL`. **Never** copy the
     database password or any secret into `frontend/.env`.
-- The Supabase schema is `supabase/schema.sql` plus
-  `supabase/migrations/20261208_set_listener_feedback.sql`. Apply it with
+- The Supabase schema is `supabase/schema.sql` plus every file in
+  `supabase/migrations/` (feedback RPC, excluded artists, the `evaluations` study
+  table with its aggregate-only `evaluation_summary()` function). Apply it with
   `.venv\Scripts\python.exe backend\scripts\apply_schema.py` (uses
   `backend/.env`; idempotent) or by pasting it into the Supabase SQL editor.
   The schema needs **explicit table grants** for `authenticated` — this

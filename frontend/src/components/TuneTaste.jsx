@@ -200,8 +200,8 @@ export default function TuneTaste({
           <div className="tune__section-head">
             <h2 id="tune-liked">From tracks you liked</h2>
             <p>
-              Artists you found through the app. Their sound steers the mix even though
-              their own tracks are not played back to you.
+              Artists you found through the app. The tracks you liked from them steer the
+              mix; switch one off and its likes stop steering.
             </p>
           </div>
 

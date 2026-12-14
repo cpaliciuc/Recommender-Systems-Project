@@ -2,10 +2,33 @@ import { IconClose, IconHeart } from './Icons';
 
 function reasonFor(track) {
   const score = Math.round((track.score ?? 0) * 100);
-  if (track.nearest_artist && track.nearest_artist !== 'dataset centroid') {
-    return `Close to ${track.nearest_artist} · ${score}% match`;
-  }
+  const nearest = track.nearest_artist;
+  if (track.reference_kind === 'liked') return `Because you liked ${nearest} · ${score}% match`;
+  if (track.reference_kind === 'explore') return 'Something different to try';
+  if (nearest === 'your profile') return `Close to the taste your likes shaped · ${score}% match`;
+  if (nearest === 'a spread across the catalogue') return 'A starting point from across the catalogue';
+  if (nearest) return `Close to ${nearest} · ${score}% match`;
   return `A fresh pick for your sound · ${score}% match`;
+}
+
+const SHORT_LABELS = {
+  danceability: 'dance',
+  acousticness: 'acoustic',
+  instrumentalness: 'instrumental',
+};
+
+function featureValue(feature, value) {
+  return feature === 'tempo' ? `${Math.round(value * 250)} BPM` : value.toFixed(2);
+}
+
+/** "acoustic 0.72 vs 0.74" — the features that put the track near its reference. */
+function matchDetail(track) {
+  return (track.match_features ?? []).map(({ feature, track: value, reference }) => {
+    const label = SHORT_LABELS[feature] ?? feature;
+    return reference == null
+      ? `${label} ${featureValue(feature, value)}`
+      : `${label} ${featureValue(feature, value)} vs ${featureValue(feature, reference)}`;
+  });
 }
 
 export default function TrackCard({
@@ -54,7 +77,16 @@ export default function TrackCard({
         <p className="track-card__artist">{track.primary_artist ?? track.artist}</p>
         {track.album && <p className="track-card__album">{track.album}</p>}
         {showReason && track.score != null && (
-          <p className="track-card__reason">{reasonFor(track)}</p>
+          <div className="track-card__reason">
+            <p>{reasonFor(track)}</p>
+            {matchDetail(track).length > 0 && (
+              <p className="track-card__match">
+                {matchDetail(track).map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </p>
+            )}
+          </div>
         )}
         <div className="track-card__actions">
           {onLike && (

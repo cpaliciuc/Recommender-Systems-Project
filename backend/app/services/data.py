@@ -10,6 +10,7 @@ and a recommendation becomes mostly NumPy arithmetic. Without the cache the
 app still works — it just pays the cost on first use.
 """
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -40,6 +41,13 @@ def _clean(df: pd.DataFrame) -> pd.DataFrame:
     df = df.dropna(subset=key_cols)
     # Remove duplicate track IDs
     df = df.drop_duplicates(subset=["id"])
+    # A tempo of 0 BPM means Spotify could not detect a beat (spoken word,
+    # ambient, silence); it is missing, not slow. Left as 0 it would drag
+    # those tracks — and their artists' profiles — to one end of the tempo
+    # axis, so it is replaced with the median detected tempo.
+    df = df.copy()
+    detected = df["tempo"] > 0
+    df.loc[~detected, "tempo"] = float(df.loc[detected, "tempo"].median())
     # Normalize tempo to 0-1: min(tempo, 250) / 250
     df["tempo_norm"] = df["tempo"].clip(upper=250) / 250.0
     # Clip feature columns to [0, 1]
@@ -51,6 +59,57 @@ def _clean(df: pd.DataFrame) -> pd.DataFrame:
     # The source CSV's `popularity` column is zero for every row and is
     # deliberately unused; familiarity comes from artist catalogue size.
     return df.reset_index(drop=True)
+
+
+# Words that mark a recording as another version of the same song: a live
+# take, a remaster, a mono mix, a radio edit, a remix. "Song - Live at X" and
+# "Song (2011 Remaster)" are the same song as "Song" for a listener.
+_VERSION_WORDS = (
+    r"live|remaster(?:ed)?|mono|stereo|edit|version|demo|bonus|remix|mix"
+    r"|acoustic|re-?recorded|take \d+|session"
+)
+# Cut at the first " - " whose own segment names a version, so a title that
+# merely contains a dash ("Wildschütz - Räp - Live") keeps its first part.
+_DASH_VERSION = re.compile(
+    rf"\s+-\s+(?=[^-]*\b(?:{_VERSION_WORDS})\b).*$", re.IGNORECASE
+)
+_BRACKET_VERSION = re.compile(
+    rf"\s*[\(\[][^\)\]]*\b(?:{_VERSION_WORDS})\b[^\)\]]*[\)\]]", re.IGNORECASE
+)
+
+
+def base_title(name: str) -> str:
+    """The song a title refers to, without version markers.
+
+    >>> base_title("Workshop of the Telescopes - Live")
+    'workshop of the telescopes'
+    >>> base_title("Come Together (Remastered 2009)")
+    'come together'
+    """
+    title = _BRACKET_VERSION.sub("", str(name))
+    title = _DASH_VERSION.sub("", title)
+    return " ".join(title.lower().split()) or str(name).lower().strip()
+
+
+def version_duplicate_mask(names: pd.Series, artist_codes: np.ndarray) -> np.ndarray:
+    """Rows that repeat a song the same artist already has in the catalogue.
+
+    Two rows are the same song when their base titles match for the same
+    primary artist. One row per song survives: the plain title when there
+    is one ("Song" beats "Song - Live"), otherwise the shortest title.
+    """
+    base = names.astype(str).map(base_title)
+    title_codes, _ = pd.factorize(base, sort=False)
+    keys = title_codes.astype(np.int64) * (int(artist_codes.max()) + 1) + artist_codes
+    lengths = names.astype(str).str.len().to_numpy()
+    # Sort by song, then by title length: the first row of each song is kept.
+    order = np.lexsort((lengths, keys))
+    sorted_keys = keys[order]
+    first = np.ones(len(order), dtype=bool)
+    first[1:] = sorted_keys[1:] != sorted_keys[:-1]
+    mask = np.ones(len(names), dtype=bool)
+    mask[order[first]] = False
+    return mask
 
 
 def _parse_artists(raw: str) -> list[str]:
@@ -226,7 +285,7 @@ def artist_index(df: pd.DataFrame | None = None) -> tuple[np.ndarray, np.ndarray
 
 
 def duplicate_mask(df: pd.DataFrame | None = None) -> np.ndarray:
-    """Rows that repeat an earlier ``(name, primary_artist)`` pair."""
+    """Rows that repeat a song by the same artist (see ``version_duplicate_mask``)."""
     cache = load_cache()
     if cache is not None:
         return np.asarray(cache.duplicate_mask, dtype=bool)
@@ -237,12 +296,7 @@ def duplicate_mask(df: pd.DataFrame | None = None) -> np.ndarray:
     cached = df.attrs.get("_duplicate_mask_cache")
     if cached is None:
         codes, _, _ = artist_index(df)
-        name_codes, _ = pd.factorize(df["name"], sort=False)
-        keys = name_codes.astype(np.int64) * (int(codes.max()) + 1) + codes
-        _, first_seen = np.unique(keys, return_index=True)
-        mask = np.ones(len(df), dtype=bool)
-        mask[first_seen] = False
-        cached = mask
+        cached = version_duplicate_mask(df["name"], np.asarray(codes))
         df.attrs["_duplicate_mask_cache"] = cached
     return cached
 

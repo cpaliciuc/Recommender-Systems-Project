@@ -1582,6 +1582,115 @@ p {
   font-weight: 700;
 }
 
+/* --- Blind listener study ------------------------------------------------ */
+
+.study__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.study__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  padding: 9px 12px;
+  border: 1.5px solid var(--paper-shade);
+  border-radius: var(--radius-md);
+  background: #fffdf9;
+  color: var(--ink);
+  text-align: left;
+  transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
+}
+
+.study__item:hover {
+  border-color: var(--ink);
+}
+
+.study__item:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+.study__item[aria-pressed='true'] {
+  border-color: var(--red);
+  background: rgba(196, 30, 58, 0.08);
+}
+
+.study__text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.study__name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.study__artist {
+  font-size: 12px;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.study__heart {
+  flex: none;
+  color: var(--ink-faint);
+  transition: color 140ms var(--ease), transform 140ms var(--ease-out);
+}
+
+.study__item[aria-pressed='true'] .study__heart {
+  color: var(--red);
+  fill: var(--red);
+  transform: scale(1.12);
+}
+
+/* The score action stays in reach while the participant scrolls the list. */
+.study__footer {
+  position: sticky;
+  bottom: calc(-1 * var(--gap-6));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-4);
+  margin: var(--gap-4) calc(-1 * var(--gap-6)) calc(-1 * var(--gap-6));
+  padding: var(--gap-4) var(--gap-6);
+  border-top: 2px solid var(--ink);
+  background: var(--paper);
+}
+
+.study__footer--static {
+  position: static;
+}
+
+.study__count {
+  font-family: var(--font-note);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.study__list-label {
+  margin-bottom: var(--gap-2);
+}
+
+.study__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-3);
+  margin-bottom: var(--gap-4);
+}
+
 /* ==========================================================================
    Responsive
    ========================================================================== */
@@ -2153,6 +2262,8 @@ p {
 }
 
 .track-card {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   min-width: 0;
   overflow: hidden;
@@ -2264,6 +2375,9 @@ p {
 }
 
 .track-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   padding: 13px 14px 14px;
 }
 
@@ -2302,13 +2416,26 @@ p {
   font-weight: 600;
 }
 
+.track-card__match {
+  display: grid;
+  margin-top: 3px;
+  font-family: var(--font-note);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 .track-card__actions {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
   min-height: 38px;
-  margin-top: 10px;
+  /* Reasons differ in length; the actions line up across a row anyway. */
+  margin-top: auto;
+  padding-top: 10px;
 }
 
 .track-card__actions .icon-btn {

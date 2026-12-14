@@ -242,6 +242,44 @@ def get_liked_tracks(cursor: psycopg.Cursor, user_id: str) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# Evaluation study
+# ---------------------------------------------------------------------------
+
+
+def insert_evaluation(
+    cursor: psycopg.Cursor,
+    user_id: str,
+    k: int,
+    personalized_ids: list[str],
+    random_ids: list[str],
+    liked_ids: list[str],
+    personalized_hits: int,
+    random_hits: int,
+) -> None:
+    cursor.execute(
+        """
+        insert into public.evaluations
+          (user_id, k, personalized_ids, random_ids, liked_ids,
+           personalized_hits, random_hits)
+        values (auth.uid(), %s, %s, %s, %s, %s, %s)
+        """,
+        (k, personalized_ids, random_ids, liked_ids, personalized_hits, random_hits),
+    )
+
+
+def evaluation_summary(cursor: psycopg.Cursor) -> dict:
+    """Aggregates over every participant; no row identifies anyone."""
+    cursor.execute("select * from public.evaluation_summary()")
+    row = cursor.fetchone() or {}
+    return {
+        "participants": int(row.get("participants") or 0),
+        "evaluations": int(row.get("evaluations") or 0),
+        "mean_personalized": float(row.get("mean_personalized") or 0.0),
+        "mean_random": float(row.get("mean_random") or 0.0),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Listener state (one round trip for the whole thing)
 # ---------------------------------------------------------------------------
 

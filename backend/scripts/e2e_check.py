@@ -37,7 +37,7 @@ def check(label: str, condition: bool, detail: str = "") -> None:
         failures.append(label)
 
 
-def sign_in() -> str:
+def sign_in() -> tuple[str, str]:
     response = httpx.post(
         f"{SUPABASE_URL}/auth/v1/token?grant_type=password",
         headers={"apikey": PUBLISHABLE_KEY, "Content-Type": "application/json"},
@@ -45,7 +45,8 @@ def sign_in() -> str:
         timeout=30,
     )
     response.raise_for_status()
-    return response.json()["access_token"]
+    body = response.json()
+    return body["access_token"], body["user"]["id"]
 
 
 def main() -> int:
@@ -53,7 +54,7 @@ def main() -> int:
         print("Missing test credentials in frontend/.env")
         return 1
 
-    token = sign_in()
+    token, user_id = sign_in()
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
     print("\n--- unauthenticated requests are rejected ---")
@@ -153,7 +154,42 @@ def main() -> int:
 
         response = client.get(f"{API}/api/evaluate", headers=headers)
         check("GET /api/evaluate", response.status_code == 200, f"got {response.status_code}")
-        print(f"    precision@10: {response.json().get('precision_at_10')}")
+        items = response.json().get("items") or []
+        personal = [i["id"] for i in items if i["source"] == "personalized"]
+        rand = [i["id"] for i in items if i["source"] == "random"]
+        check("study round has 10 personalised + 10 random", len(personal) == 10 and len(rand) == 10,
+              f"{len(personal)} + {len(rand)}")
+        check("the two lists do not overlap", not set(personal) & set(rand))
+
+        # A participant who likes three personalised tracks and one random one.
+        response = client.post(
+            f"{API}/api/evaluate",
+            headers=headers,
+            json={"personalized_ids": personal, "random_ids": rand,
+                  "liked_ids": personal[:3] + rand[:1]},
+        )
+        check("POST /api/evaluate", response.status_code == 200,
+              f"got {response.status_code} {response.text[:160]}")
+        result = response.json()
+        check("precision@10 is scored from the answers",
+              result.get("precision_at_10") == {"personalized": 0.3, "random": 0.1},
+              str(result.get("precision_at_10")))
+        print(f"    study so far: {result.get('summary')}")
+
+        response = client.get(f"{API}/api/evaluate/summary", headers=headers)
+        check("GET /api/evaluate/summary", response.status_code == 200, f"got {response.status_code}")
+
+        # The check is not a participant: take its answers back out of the
+        # study, as the listener (RLS lets them delete only their own rows).
+        from backend.app.services import db  # noqa: PLC0415
+
+        with db.listener_connection(user_id) as cursor:
+            cursor.execute(
+                "delete from public.evaluations where user_id = auth.uid() and personalized_ids = %s",
+                (personal,),
+            )
+            check("the check's answers are withdrawn", cursor.rowcount == 1, f"{cursor.rowcount} row(s)")
+        db.close_pool()
 
         print("\n--- cleanup ---")
         client.post(
