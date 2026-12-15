@@ -44,6 +44,12 @@ def _get_pool() -> ConnectionPool:
             min_size=1,
             max_size=8,
             kwargs={"row_factory": dict_row, "autocommit": False},
+            # Supabase closes connections that sit idle (overnight, say). Test
+            # each one before handing it out, so a dead connection is replaced
+            # instead of failing the request with a 500.
+            check=ConnectionPool.check_connection,
+            # Retire idle connections well before the server does.
+            max_idle=120,
             open=True,
         )
     return _pool

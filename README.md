@@ -113,6 +113,48 @@ an aggregate-only database function, so no listener can read another's answers).
 
 ---
 
+## Architecture
+
+```
+ Browser (React + Vite)                 FastAPI backend (Python)                    Supabase
+ ┌──────────────────────┐  /api + JWT  ┌──────────────────────────────────┐  SQL   ┌──────────────┐
+ │ Home, Search, Tune,  │─────────────▶│ verify JWT (JWKS, ES256)         │───────▶│ Postgres     │
+ │ Collection, study    │              │ recommender.py  (NumPy, 6-D)     │  as    │ + RLS on     │
+ │                      │              │ data.py  (1.2M rows, .npy cache) │ "auth- │ every table  │
+ │ Supabase Auth ───────┼── sign-in ──▶│ db.py    (pool, health-checked)  │ enti-  └──────────────┘
+ └──────────────────────┘    (token)   │ deezer.py (lru_cache, 5 threads) │ cated"        ▲
+                                       └──────────────┬───────────────────┘               │
+                                                      │ on demand                   Supabase Auth
+                                                      ▼                             (issues JWT)
+                                               Deezer public API
+                                         (artwork, 30-second previews)
+```
+
+**One request, end to end** — the listener likes a track:
+
+1. React sends `POST /api/feedback` with `Authorization: Bearer <Supabase access token>`.
+   In development Vite proxies `/api` to `localhost:8000`.
+2. FastAPI verifies the token's ES256 signature against the project's public JWKS
+   (`services/auth.py`) and takes the listener id from the token — never from the body.
+3. `services/db.py` borrows a pooled Postgres connection (checked before use, so one the
+   server closed while idle is replaced, not handed out), drops to the `authenticated`
+   role and installs the listener's JWT claims. `auth.uid()` then returns their id and
+   the row-level-security policies in `supabase/schema.sql` decide what the query may touch.
+4. The like is stored, the taste vector moves (`0.7 · old + 0.3 · track`), and the
+   React feed asks for `POST /api/recommend` again and updates in place.
+5. `recommender.py` scores all 1.2 million tracks with NumPy over the precomputed cache
+   (~0.2 s), and the browser fetches artwork and previews for the ten results through
+   `/api/media/tracks` (Deezer, cached in the backend process).
+
+**Startup:** the FastAPI lifespan loads the catalogue once (and builds `dataset/cache/`
+if it is missing), so requests never touch the CSV.
+
+**Why the catalogue is vectorised:** the work that does not depend on the listener —
+the 1.2M × 6 feature matrix, 83,539 artist profiles, tracks per artist, the
+repeated-version mask — is computed once by `build_cache.py` and saved as NumPy arrays.
+Per request only vector arithmetic is left: ~0.2–0.3 s instead of ~20 s on a laptop, and
+`verify_cache.py` shows both paths return identical recommendations.
+
 ## The user model
 
 What we collect, where it lives, and what it does:
